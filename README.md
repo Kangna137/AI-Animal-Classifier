@@ -24,3 +24,14 @@ Class Probabilities
 Prediction + Confidence
      ↓
 Top-3 Predictions
+
+## Application Screenshots
+
+### Initial Interface
+![Initial Interface](screenshots/initial_interface.png)
+
+### Animal Prediction
+![Animal Prediction](screenshots/animal_prediction.png)
+
+### Unknown Image Detection
+![Unknown Image Detection](screenshots/unknown_image.png)
