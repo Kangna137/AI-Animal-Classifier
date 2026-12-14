@@ -1,3 +1,4 @@
+import csv
 import os
 import time
 import torch
@@ -180,6 +181,7 @@ os.makedirs(
 # ============================================================
 
 best_val_accuracy = -1.0
+history = []
 
 
 for epoch in range(EPOCHS):
@@ -320,6 +322,20 @@ for epoch in range(EPOCHS):
         f"{epoch_time:.2f} seconds"
     )
 
+
+    history.append({
+        "epoch": epoch + 1,
+        "train_loss": train_loss,
+        "train_accuracy": train_accuracy,
+        "validation_loss": val_loss,
+        "validation_accuracy": val_accuracy,
+    })
+
+    os.makedirs("results", exist_ok=True)
+    with open("results/training_history.csv", "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=history[0].keys())
+        writer.writeheader()
+        writer.writerows(history)
 
     # ---------------- SAVE BEST ----------------
 
