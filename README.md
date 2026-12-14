@@ -63,7 +63,9 @@ The repository includes model training and evaluation scripts, application code,
 5. Create reproducible train, validation, and test splits with `python -m utils.split_dataset`.
 6. Train the model with `python train_resnet.py`.
 7. Evaluate the held-out test split with `python evaluate_resnet.py`.
-8. Launch the desktop application with `python app.py`.
+8. Generate plots from the recorded training history with `python plot_training.py`.
+9. Analyze the confusion matrix generated from test predictions with `python analyze_model.py`.
+10. Launch the desktop application with `python app.py`.
 
 The training script saves the best validation checkpoint to `saved_models/best_resnet_model.pth`. Model checkpoints and dataset files are intentionally excluded from Git; generate them locally using the steps above.
 
@@ -77,3 +79,14 @@ The training script saves the best validation checkpoint to `saved_models/best_r
 ---
 
 If you find this project interesting, feel free to explore the code and share feedback.
+
+
+## Tests
+
+Run the dataset-splitting unit tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests use temporary sample files and do not require downloading the Animals-10 dataset.
