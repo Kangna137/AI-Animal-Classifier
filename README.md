@@ -64,10 +64,13 @@ The repository includes model training and evaluation scripts, application code,
 6. Train the model with `python train_resnet.py`.
 7. Evaluate the held-out test split with `python evaluate_resnet.py`.
 8. Generate plots from the recorded training history with `python plot_training.py`.
-9. Analyze the confusion matrix generated from test predictions with `python analyze_model.py`.
-10. Launch the desktop application with `python app.py`.
+9. Evaluate the held-out test predictions and save the confusion matrix CSV with `python evaluate_resnet.py`.
+10. Analyze and plot that confusion matrix with `python analyze_model.py`.
+11. Launch the desktop application with `python app.py` or run a single-image prediction with `python predict_resnet.py`.
 
-The training script saves the best validation checkpoint to `saved_models/best_resnet_model.pth`. Model checkpoints and dataset files are intentionally excluded from Git; generate them locally using the steps above.
+The training script saves the best validation checkpoint to `saved_models/best_resnet_model.pth` and epoch metrics to `results/training_history.csv`. Evaluation saves `results/confusion_matrix.csv`; the plotting scripts regenerate their PNG outputs from these current CSV files. Model checkpoints and dataset files are intentionally excluded from Git; generate them locally using the steps above.
+
+The older `train.py`, `evaluate.py`, `predict.py`, and `models/cnn_model.py` files are retained as an experimental CNN implementation. The documented and maintained workflow uses ResNet18 scripts.
 
 ## 📌 Notes and limitations
 
