@@ -156,7 +156,8 @@ if len(CLASSES) < 3:
     raise ValueError("At least three training classes are required.")
 
 model = AnimalResNet(
-    num_classes=len(CLASSES)
+    num_classes=len(CLASSES),
+    pretrained=False,
 )
 
 model.load_state_dict(
