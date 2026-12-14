@@ -8,7 +8,8 @@ TRAIN_RATIO = 0.70
 VAL_RATIO = 0.15
 TEST_RATIO = 0.15
 RANDOM_SEED = 42
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"}
+SPLIT_NAMES = ("train", "validation", "test")
 
 
 def find_source_dir():
@@ -34,8 +35,8 @@ def split_dataset(source_dir=DEFAULT_SOURCE, destination_dir=DEST_DIR):
     if any(ratio < 0 for ratio in ratios) or not abs(sum(ratios) - 1.0) < 1e-9:
         raise ValueError("Train, validation, and test ratios must add up to 1.")
 
-    source_dir = Path(source_dir)
-    destination_dir = Path(destination_dir)
+    source_dir = Path(source_dir).resolve()
+    destination_dir = Path(destination_dir).resolve()
 
     if not source_dir.is_dir():
         raise FileNotFoundError(f"Source directory not found: {source_dir}")
@@ -44,18 +45,33 @@ def split_dataset(source_dir=DEFAULT_SOURCE, destination_dir=DEST_DIR):
     if not class_dirs:
         raise ValueError(f"No class folders found in {source_dir}")
 
-    rng = random.Random(RANDOM_SEED)
-    print(f"Found {len(class_dirs)} classes in {source_dir}")
-
+    class_images = {}
     for class_dir in class_dirs:
         images = sorted(
             path for path in class_dir.iterdir()
             if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
         )
-        if not images:
-            print(f"Skipping {class_dir.name}: no supported images found.")
-            continue
+        if len(images) < 7:
+            raise ValueError(
+                f"Class '{class_dir.name}' has {len(images)} supported images. "
+                "At least 7 are required to populate all three splits."
+            )
+        class_images[class_dir.name] = images
 
+    if source_dir == destination_dir or source_dir in destination_dir.parents:
+        raise ValueError("The destination directory must not be inside the source directory.")
+
+    for split_name in SPLIT_NAMES:
+        split_dir = destination_dir / split_name
+        if split_dir.exists():
+            shutil.rmtree(split_dir)
+        split_dir.mkdir(parents=True, exist_ok=True)
+
+    rng = random.Random(RANDOM_SEED)
+    print(f"Found {len(class_dirs)} classes in {source_dir}")
+
+    for class_dir in class_dirs:
+        images = class_images[class_dir.name]
         rng.shuffle(images)
         total = len(images)
         train_end = int(total * TRAIN_RATIO)
@@ -69,10 +85,7 @@ def split_dataset(source_dir=DEFAULT_SOURCE, destination_dir=DEST_DIR):
 
         for split_name, split_images in splits.items():
             target_dir = destination_dir / split_name / class_dir.name
-            if target_dir.exists():
-                shutil.rmtree(target_dir)
             target_dir.mkdir(parents=True, exist_ok=True)
-
             for image_path in split_images:
                 shutil.copy2(image_path, target_dir / image_path.name)
 
