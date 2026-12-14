@@ -26,14 +26,12 @@ MARGIN_THRESHOLD = 0.10
 # CLASSES
 # ============================================================
 
-TRAIN_DIR = BASE_DIR / "dataset" / "train"
-
-
 # ============================================================
 # PATHS
 # ============================================================
 
 BASE_DIR = Path(__file__).resolve().parent
+TRAIN_DIR = BASE_DIR / "dataset" / "train"
 
 MODEL_PATH = (
     BASE_DIR
