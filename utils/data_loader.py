@@ -7,6 +7,10 @@ from torch.utils.data import DataLoader
 transform = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
+    transforms.Normalize(
+        mean=[0.485, 0.456, 0.406],
+        std=[0.229, 0.224, 0.225]
+    ),
 ])
 
 
@@ -23,6 +27,11 @@ val_dataset = datasets.ImageFolder(
     transform=transform
 )
 
+
+if train_dataset.classes != val_dataset.classes:
+    raise ValueError(
+        "Training and validation class mappings differ."
+    )
 
 # Batch size
 BATCH_SIZE = 16
