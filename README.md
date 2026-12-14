@@ -1,5 +1,7 @@
 # 🐾 AI Animal Classifier
 
+![Python checks](https://github.com/Kangna137/AI-Animal-Classifier/actions/workflows/python-checks.yml/badge.svg)
+
 An end-to-end computer vision application that classifies images into **10 animal categories** using **ResNet18 and PyTorch**. The trained model is integrated into a desktop application built with **Flet**.
 
 ## 🤖 Development approach
