@@ -52,7 +52,7 @@ def main():
 
     classes = test_dataset.classes
     loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=0)
-    model = AnimalResNet(num_classes=len(classes))
+    model = AnimalResNet(num_classes=len(classes), pretrained=False)
     model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
     model.to(device)
     model.eval()
