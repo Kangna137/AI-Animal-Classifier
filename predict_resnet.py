@@ -36,7 +36,7 @@ def main():
     if len(classes) < 3:
         raise ValueError("At least three training classes are required for top-3 predictions.")
 
-    model = AnimalResNet(num_classes=len(classes))
+    model = AnimalResNet(num_classes=len(classes), pretrained=False)
     model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
     model.to(device)
     model.eval()
