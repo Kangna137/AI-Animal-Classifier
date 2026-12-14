@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import torch
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader
@@ -42,10 +44,17 @@ transform = transforms.Compose([
 # TEST DATASET
 # ==============================
 
-test_dataset = datasets.ImageFolder(
-    "dataset/test",
-    transform=transform
-)
+train_dataset = datasets.ImageFolder("dataset/train")
+test_dataset = datasets.ImageFolder("dataset/test", transform=transform)
+
+if len(test_dataset) == 0:
+    raise ValueError("The test dataset contains no readable images.")
+
+if train_dataset.classes != test_dataset.classes:
+    raise ValueError(
+        "Training and test class mappings differ. "
+        f"Train: {train_dataset.classes}; test: {test_dataset.classes}"
+    )
 
 test_loader = DataLoader(
     test_dataset,
@@ -64,16 +73,14 @@ print("Classes:", classes)
 # LOAD RESNET MODEL
 # ==============================
 
-model = AnimalResNet(
-    num_classes=len(classes)
-)
-
-model.load_state_dict(
-    torch.load(
-        "saved_models/best_resnet_model.pth",
-        map_location=device
+model_path = Path("saved_models/best_resnet_model.pth")
+if not model_path.is_file():
+    raise FileNotFoundError(
+        f"Model checkpoint not found: {model_path}. Run train_resnet.py first."
     )
-)
+
+model = AnimalResNet(num_classes=len(classes))
+model.load_state_dict(torch.load(model_path, map_location=device))
 
 model = model.to(device)
 
@@ -147,8 +154,10 @@ print(
     classification_report(
         all_labels,
         all_predictions,
+        labels=list(range(len(classes))),
         target_names=classes,
-        digits=4
+        digits=4,
+        zero_division=0
     )
 )
 
