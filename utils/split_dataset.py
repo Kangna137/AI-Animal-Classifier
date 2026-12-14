@@ -1,98 +1,90 @@
-#======================================
-#  Read Images
-#       ↓
-# Shuffle Images
-#       ↓
-# Split Images
-#       ↓
-# Copy Images
-# we only arrange them 
-# =====================================
-import os
 import random
 import shutil
 from pathlib import Path
 
-# Try to locate the Animals-10 directory anywhere in the workspace if default missing
 DEFAULT_SOURCE = Path("archive/Animals-10")
-if DEFAULT_SOURCE.exists():
-    SOURCE_DIR = DEFAULT_SOURCE
-else:
-    # search up from current working directory
-    cwd = Path.cwd()
-    found = None
-    for p in cwd.rglob("Animals-10"):
-        if p.is_dir():
-            found = p
-            break
-    if found is not None:
-        SOURCE_DIR = found
-    else:
-        # also check Downloads location (common in this workspace)
-        downloads = Path.home() / "Downloads" / "archive" / "Animals-10"
-        if downloads.exists():
-            SOURCE_DIR = downloads
-        else:
-            SOURCE_DIR = DEFAULT_SOURCE
 DEST_DIR = Path("dataset")
 TRAIN_RATIO = 0.70
 VAL_RATIO = 0.15
 TEST_RATIO = 0.15
+RANDOM_SEED = 42
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif"}
 
-# Ensure source exists
-if not SOURCE_DIR.exists():
-    raise FileNotFoundError(f"Source directory not found: {SOURCE_DIR}")
 
-# Create split folders
-for split in ["train", "validation", "test"]:
-    (DEST_DIR / split).mkdir(parents=True, exist_ok=True)
+def find_source_dir():
+    if DEFAULT_SOURCE.is_dir():
+        return DEFAULT_SOURCE
 
-# Find class folders in the source
-classes = [p.name for p in SOURCE_DIR.iterdir() if p.is_dir()]
-print(f"Found classes: {classes}")
+    downloads = Path.home() / "Downloads" / "archive" / "Animals-10"
+    if downloads.is_dir():
+        return downloads
 
-IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".gif"}
+    for path in Path.cwd().rglob("Animals-10"):
+        if path.is_dir():
+            return path
 
-for class_name in classes:
-    print(f"\nProcessing {class_name}...")
-    class_dir = SOURCE_DIR / class_name
-
-    # Collect image files with common extensions
-    images = [p for p in class_dir.iterdir() if p.is_file() and p.suffix.lower() in IMG_EXTS]
-    total = len(images)
-
-    if total == 0:
-        print(f"  No images found for class {class_name}, skipping.")
-        continue
-
-    train_size = int(total * TRAIN_RATIO)
-    val_size = int(total * VAL_RATIO)
-    # Ensure remaining images go to test to avoid rounding issues
-    test_size = total - train_size - val_size
-
-    train_images = images[:train_size]
-    val_images = images[train_size:train_size + val_size]
-    test_images = images[train_size + val_size:]
-
-    # Create class subfolders in each split
-    for split in ["train", "validation", "test"]:
-        (DEST_DIR / split / class_name).mkdir(parents=True, exist_ok=True)
-
-    # Copy files
-    for image in train_images:
-        shutil.copy(image, DEST_DIR / "train" / class_name / image.name)
-
-    for image in val_images:
-        shutil.copy(image, DEST_DIR / "validation" / class_name / image.name)
-
-    for image in test_images:
-        shutil.copy(image, DEST_DIR / "test" / class_name / image.name)
-
-    print(
-        f"  {class_name}: {len(train_images)} train | "
-        f"{len(val_images)} validation | {len(test_images)} test"
+    raise FileNotFoundError(
+        "Animals-10 source directory was not found. "
+        "Place it at archive/Animals-10 or in Downloads/archive/Animals-10."
     )
 
 
-if __name__ == "__main__":
+def split_dataset(source_dir=DEFAULT_SOURCE, destination_dir=DEST_DIR):
+    ratios = (TRAIN_RATIO, VAL_RATIO, TEST_RATIO)
+    if any(ratio < 0 for ratio in ratios) or not abs(sum(ratios) - 1.0) < 1e-9:
+        raise ValueError("Train, validation, and test ratios must add up to 1.")
+
+    source_dir = Path(source_dir)
+    destination_dir = Path(destination_dir)
+
+    if not source_dir.is_dir():
+        raise FileNotFoundError(f"Source directory not found: {source_dir}")
+
+    class_dirs = sorted(path for path in source_dir.iterdir() if path.is_dir())
+    if not class_dirs:
+        raise ValueError(f"No class folders found in {source_dir}")
+
+    rng = random.Random(RANDOM_SEED)
+    print(f"Found {len(class_dirs)} classes in {source_dir}")
+
+    for class_dir in class_dirs:
+        images = sorted(
+            path for path in class_dir.iterdir()
+            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
+        )
+        if not images:
+            print(f"Skipping {class_dir.name}: no supported images found.")
+            continue
+
+        rng.shuffle(images)
+        total = len(images)
+        train_end = int(total * TRAIN_RATIO)
+        validation_end = train_end + int(total * VAL_RATIO)
+
+        splits = {
+            "train": images[:train_end],
+            "validation": images[train_end:validation_end],
+            "test": images[validation_end:],
+        }
+
+        for split_name, split_images in splits.items():
+            target_dir = destination_dir / split_name / class_dir.name
+            if target_dir.exists():
+                shutil.rmtree(target_dir)
+            target_dir.mkdir(parents=True, exist_ok=True)
+
+            for image_path in split_images:
+                shutil.copy2(image_path, target_dir / image_path.name)
+
+        print(
+            f"{class_dir.name}: "
+            f"{len(splits['train'])} train | "
+            f"{len(splits['validation'])} validation | "
+            f"{len(splits['test'])} test"
+        )
+
     print("Dataset split complete.")
+
+
+if __name__ == "__main__":
+    split_dataset(find_source_dir())
