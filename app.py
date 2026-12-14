@@ -1,7 +1,7 @@
 import flet as ft
 import torch
 import torch.nn.functional as F
-from torchvision import transforms
+from torchvision import datasets, transforms
 from PIL import Image
 from pathlib import Path
 
@@ -26,18 +26,7 @@ MARGIN_THRESHOLD = 0.10
 # CLASSES
 # ============================================================
 
-CLASSES = [
-    "butterfly",
-    "cat",
-    "chicken",
-    "cow",
-    "dog",
-    "elephant",
-    "horse",
-    "sheep",
-    "spider",
-    "squirrel"
-]
+TRAIN_DIR = BASE_DIR / "dataset" / "train"
 
 
 # ============================================================
@@ -158,6 +147,15 @@ if not MODEL_PATH.is_file():
     raise FileNotFoundError(
         f"Model checkpoint not found: {MODEL_PATH}. Run train_resnet.py first."
     )
+
+if not TRAIN_DIR.is_dir():
+    raise FileNotFoundError(
+        f"Training dataset not found: {TRAIN_DIR}. Create the dataset splits first."
+    )
+
+CLASSES = datasets.ImageFolder(TRAIN_DIR).classes
+if len(CLASSES) < 3:
+    raise ValueError("At least three training classes are required.")
 
 model = AnimalResNet(
     num_classes=len(CLASSES)
