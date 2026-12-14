@@ -1,373 +1,154 @@
 import csv
-import os
 import time
+from pathlib import Path
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
-
-from torchvision import datasets, transforms
 from torch.utils.data import DataLoader
+from torchvision import datasets, transforms
 
 from models.resnet_model import AnimalResNet
 
-
-# ============================================================
-# SETTINGS
-# ============================================================
+BASE_DIR = Path(__file__).resolve().parent
+TRAIN_DIR = BASE_DIR / "dataset" / "train"
+VAL_DIR = BASE_DIR / "dataset" / "validation"
+MODEL_DIR = BASE_DIR / "saved_models"
+MODEL_PATH = MODEL_DIR / "best_resnet_model.pth"
+RESULTS_DIR = BASE_DIR / "results"
+HISTORY_PATH = RESULTS_DIR / "training_history.csv"
 
 BATCH_SIZE = 8
 EPOCHS = 3
 LEARNING_RATE = 0.001
 
-TRAIN_DIR = "dataset/train"
-VAL_DIR = "dataset/validation"
-
-MODEL_DIR = "saved_models"
-MODEL_PATH = os.path.join(
-    MODEL_DIR,
-    "best_resnet_model.pth"
-)
-
-
-# ============================================================
-# DEVICE
-# ============================================================
-
-device = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
-
-print("=" * 60)
-print("RESNET18 ANIMAL CLASSIFIER")
-print("=" * 60)
-
-print("Device:", device)
-
-if torch.cuda.is_available():
-    print("GPU:", torch.cuda.get_device_name(0))
-
-
-# ============================================================
-# TRANSFORMS
-# ============================================================
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 train_transform = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.RandomHorizontalFlip(),
     transforms.RandomRotation(10),
-    transforms.ColorJitter(
-        brightness=0.2,
-        contrast=0.2,
-        saturation=0.2
-    ),
+    transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
     transforms.ToTensor(),
     transforms.Normalize(
         mean=[0.485, 0.456, 0.406],
-        std=[0.229, 0.224, 0.225]
-    )
+        std=[0.229, 0.224, 0.225],
+    ),
 ])
 
-
-val_transform = transforms.Compose([
+validation_transform = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
     transforms.Normalize(
         mean=[0.485, 0.456, 0.406],
-        std=[0.229, 0.224, 0.225]
-    )
+        std=[0.229, 0.224, 0.225],
+    ),
 ])
 
 
-# ============================================================
-# DATASET
-# ============================================================
+def main():
+    if not TRAIN_DIR.is_dir() or not VAL_DIR.is_dir():
+        raise FileNotFoundError(
+            "Dataset splits are missing. Run python -m utils.split_dataset first."
+        )
 
-train_dataset = datasets.ImageFolder(
-    TRAIN_DIR,
-    transform=train_transform
-)
+    train_dataset = datasets.ImageFolder(TRAIN_DIR, transform=train_transform)
+    val_dataset = datasets.ImageFolder(VAL_DIR, transform=validation_transform)
 
-val_dataset = datasets.ImageFolder(
-    VAL_DIR,
-    transform=val_transform
-)
+    if not train_dataset.classes or len(train_dataset) == 0:
+        raise ValueError("The training split contains no readable class images.")
+    if len(val_dataset) == 0:
+        raise ValueError("The validation split contains no readable images.")
+    if train_dataset.classes != val_dataset.classes:
+        raise ValueError(
+            "Training and validation class mappings differ. "
+            f"Train: {train_dataset.classes}; validation: {val_dataset.classes}"
+        )
 
-if not train_dataset.classes:
-    raise ValueError("No class folders found in the training dataset.")
+    classes = train_dataset.classes
+    print(f"Device: {device}")
+    print(f"Classes: {classes}")
+    print(f"Training images: {len(train_dataset)}")
+    print(f"Validation images: {len(val_dataset)}")
 
-if len(train_dataset) == 0:
-    raise ValueError("The training dataset contains no readable images.")
-
-if len(val_dataset) == 0:
-    raise ValueError("The validation dataset contains no readable images.")
-
-classes = train_dataset.classes
-if val_dataset.classes != classes:
-    raise ValueError(
-        "Training and validation class mappings differ. "
-        f"Train: {classes}; validation: {val_dataset.classes}"
+    train_loader = DataLoader(
+        train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=0,
+        pin_memory=torch.cuda.is_available(),
+    )
+    val_loader = DataLoader(
+        val_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=0,
+        pin_memory=torch.cuda.is_available(),
     )
 
-num_classes = len(classes)
+    model = AnimalResNet(num_classes=len(classes)).to(device)
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.model.fc.parameters(), lr=LEARNING_RATE)
 
-print()
-print("Classes:", classes)
-print("Number of classes:", num_classes)
-print("Training images:", len(train_dataset))
-print("Validation images:", len(val_dataset))
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    best_val_accuracy = -1.0
+    history = []
 
+    for epoch in range(EPOCHS):
+        start_time = time.time()
+        model.train()
+        train_loss = train_correct = train_total = 0
 
-# ============================================================
-# DATALOADERS
-# ============================================================
-
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=True,
-    num_workers=0,
-    pin_memory=torch.cuda.is_available()
-)
-
-val_loader = DataLoader(
-    val_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    num_workers=0,
-    pin_memory=torch.cuda.is_available()
-)
-
-print("Batch size:", BATCH_SIZE)
-
-
-# ============================================================
-# MODEL
-# ============================================================
-
-model = AnimalResNet(
-    num_classes=num_classes
-)
-
-model = model.to(device)
-
-print()
-print("Model created successfully!")
-
-
-# ============================================================
-# LOSS + OPTIMIZER
-# ============================================================
-
-criterion = nn.CrossEntropyLoss()
-
-optimizer = optim.Adam(
-    model.model.fc.parameters(),
-    lr=LEARNING_RATE
-)
-
-
-# ============================================================
-# SAVE DIRECTORY
-# ============================================================
-
-os.makedirs(
-    MODEL_DIR,
-    exist_ok=True
-)
-
-
-# ============================================================
-# TRAINING
-# ============================================================
-
-best_val_accuracy = -1.0
-history = []
-
-
-for epoch in range(EPOCHS):
-
-    start_time = time.time()
-
-    # ---------------- TRAIN ----------------
-
-    model.train()
-
-    train_loss = 0.0
-    train_correct = 0
-    train_total = 0
-
-    for images, labels in train_loader:
-
-        images = images.to(device)
-        labels = labels.to(device)
-
-        optimizer.zero_grad()
-
-        outputs = model(images)
-
-        loss = criterion(
-            outputs,
-            labels
-        )
-
-        loss.backward()
-
-        optimizer.step()
-
-        train_loss += (
-            loss.item() *
-            images.size(0)
-        )
-
-        predictions = torch.argmax(
-            outputs,
-            dim=1
-        )
-
-        train_total += labels.size(0)
-
-        train_correct += (
-            predictions == labels
-        ).sum().item()
-
-    train_loss /= train_total
-
-    train_accuracy = (
-        100 *
-        train_correct /
-        train_total
-    )
-
-
-    # ---------------- VALIDATION ----------------
-
-    model.eval()
-
-    val_loss = 0.0
-    val_correct = 0
-    val_total = 0
-
-    with torch.no_grad():
-
-        for images, labels in val_loader:
-
-            images = images.to(device)
-            labels = labels.to(device)
-
+        for images, labels in train_loader:
+            images, labels = images.to(device), labels.to(device)
+            optimizer.zero_grad()
             outputs = model(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+            train_loss += loss.item() * images.size(0)
+            train_correct += (outputs.argmax(dim=1) == labels).sum().item()
+            train_total += labels.size(0)
 
-            loss = criterion(
-                outputs,
-                labels
-            )
+        train_loss /= train_total
+        train_accuracy = 100 * train_correct / train_total
 
-            val_loss += (
-                loss.item() *
-                images.size(0)
-            )
+        model.eval()
+        val_loss = val_correct = val_total = 0
+        with torch.no_grad():
+            for images, labels in val_loader:
+                images, labels = images.to(device), labels.to(device)
+                outputs = model(images)
+                loss = criterion(outputs, labels)
+                val_loss += loss.item() * images.size(0)
+                val_correct += (outputs.argmax(dim=1) == labels).sum().item()
+                val_total += labels.size(0)
 
-            predictions = torch.argmax(
-                outputs,
-                dim=1
-            )
+        val_loss /= val_total
+        val_accuracy = 100 * val_correct / val_total
+        history.append({
+            "epoch": epoch + 1,
+            "train_loss": train_loss,
+            "train_accuracy": train_accuracy,
+            "validation_loss": val_loss,
+            "validation_accuracy": val_accuracy,
+        })
 
-            val_total += labels.size(0)
+        with HISTORY_PATH.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=history[0].keys())
+            writer.writeheader()
+            writer.writerows(history)
 
-            val_correct += (
-                predictions == labels
-            ).sum().item()
-
-    val_loss /= val_total
-
-    val_accuracy = (
-        100 *
-        val_correct /
-        val_total
-    )
-
-
-    # ---------------- RESULTS ----------------
-
-    epoch_time = (
-        time.time() -
-        start_time
-    )
-
-    print()
-    print(
-        f"Epoch [{epoch + 1}/{EPOCHS}]"
-    )
-
-    print(
-        f"Train Loss: {train_loss:.4f}"
-    )
-
-    print(
-        f"Train Accuracy: "
-        f"{train_accuracy:.2f}%"
-    )
-
-    print(
-        f"Validation Loss: "
-        f"{val_loss:.4f}"
-    )
-
-    print(
-        f"Validation Accuracy: "
-        f"{val_accuracy:.2f}%"
-    )
-
-    print(
-        f"Time: "
-        f"{epoch_time:.2f} seconds"
-    )
-
-
-    history.append({
-        "epoch": epoch + 1,
-        "train_loss": train_loss,
-        "train_accuracy": train_accuracy,
-        "validation_loss": val_loss,
-        "validation_accuracy": val_accuracy,
-    })
-
-    os.makedirs("results", exist_ok=True)
-    with open("results/training_history.csv", "w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=history[0].keys())
-        writer.writeheader()
-        writer.writerows(history)
-
-    # ---------------- SAVE BEST ----------------
-
-    if val_accuracy > best_val_accuracy:
-
-        best_val_accuracy = val_accuracy
-
-        torch.save(
-            model.state_dict(),
-            MODEL_PATH
-        )
+        if val_accuracy > best_val_accuracy:
+            best_val_accuracy = val_accuracy
+            torch.save(model.state_dict(), MODEL_PATH)
 
         print(
-            "⭐ Best ResNet model saved!"
+            f"Epoch {epoch + 1}/{EPOCHS} | "
+            f"train loss {train_loss:.4f} | train accuracy {train_accuracy:.2f}% | "
+            f"validation loss {val_loss:.4f} | validation accuracy {val_accuracy:.2f}% | "
+            f"time {time.time() - start_time:.1f}s"
         )
 
-        print(
-            f"Accuracy: "
-            f"{best_val_accuracy:.2f}%"
-        )
+    print(f"Best validation accuracy: {best_val_accuracy:.2f}%")
+    print(f"Checkpoint: {MODEL_PATH}")
+    print(f"Training history: {HISTORY_PATH}")
 
 
-print()
-print("=" * 60)
-print("RESNET TRAINING COMPLETE")
-print("=" * 60)
-
-print(
-    f"Best Validation Accuracy: "
-    f"{best_val_accuracy:.2f}%"
-)
-
-print(
-    f"Model: {MODEL_PATH}"
-)
+if __name__ == "__main__":
+    main()
