@@ -154,6 +154,11 @@ print("=" * 60)
 
 print("Loading model...")
 
+if not MODEL_PATH.is_file():
+    raise FileNotFoundError(
+        f"Model checkpoint not found: {MODEL_PATH}. Run train_resnet.py first."
+    )
+
 model = AnimalResNet(
     num_classes=len(CLASSES)
 )
@@ -836,10 +841,6 @@ def main(page: ft.Page):
 
                 ft.Text(
                     f"Classes: {len(CLASSES)}"
-                ),
-
-                ft.Text(
-                    "Test Accuracy: 94.10%"
                 ),
 
                 ft.Text(
