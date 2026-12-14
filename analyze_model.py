@@ -29,6 +29,10 @@ def load_confusion_matrix():
 
     if matrix.shape != (len(classes), len(classes)):
         raise ValueError("Confusion matrix dimensions do not match class labels.")
+    if not classes or np.any(matrix < 0):
+        raise ValueError("Class labels or confusion matrix values are invalid.")
+    if matrix.sum() == 0:
+        raise ValueError("Confusion matrix contains no evaluated samples.")
 
     return classes, matrix
 
@@ -82,9 +86,7 @@ def main():
     ]
 
     print("\nStrongest class confusions:")
-    for count, true_class, predicted_class in sorted(
-        confusions, reverse=True
-    )[:10]:
+    for count, true_class, predicted_class in sorted(confusions, reverse=True)[:10]:
         print(f"{true_class:12} -> {predicted_class:12}: {count} images")
 
     print(f"Confusion matrix plot saved to: {output_path}")
