@@ -2,7 +2,7 @@
 
 An end-to-end computer vision application that classifies images into **10 animal categories** using **ResNet18 and PyTorch**. The trained model is integrated into a desktop application built with **Flet**.
 
-> The repository reports **94.10% test accuracy**. See the evaluation code and training artifacts in this repository for implementation details.
+> Test performance is calculated by `evaluate_resnet.py` on the held-out test split. No fixed accuracy figure is advertised until it has been reproduced from the current checkpoint and dataset.
 
 ## ✨ Features
 
@@ -58,17 +58,21 @@ The repository includes model training and evaluation scripts, application code,
 
 1. Clone this repository.
 2. Create and activate a Python virtual environment.
-3. Install the dependencies required by the project.
-4. Ensure the trained model/checkpoint and any required class-label configuration are available at the paths expected by the application.
-5. Run the application entry-point script in the repository.
+3. Install dependencies with `python -m pip install -r requirements.txt`.
+4. Place the Animals-10 source images in `archive/Animals-10`, with one folder per class.
+5. Create reproducible train, validation, and test splits with `python -m utils.split_dataset`.
+6. Train the model with `python train_resnet.py`.
+7. Evaluate the held-out test split with `python evaluate_resnet.py`.
+8. Launch the desktop application with `python app.py`.
 
-Because dependency versions and checkpoint paths are project-specific, use the files in this repository as the source of truth before running.
+The training script saves the best validation checkpoint to `saved_models/best_resnet_model.pth`. Model checkpoints and dataset files are intentionally excluded from Git; generate them locally using the steps above.
 
 ## 📌 Notes and limitations
 
 - The model predicts among the 10 classes it was trained on; confidence alone does not guarantee that an image belongs to one of those classes.
 - Performance can vary on images that differ from the training data.
-- The reported test accuracy should be interpreted in the context of the dataset split and evaluation procedure.
+- Do not treat validation accuracy as test accuracy. Use `evaluate_resnet.py` to calculate performance on the held-out test split.
+- The unknown-image threshold is a heuristic and does not guarantee reliable out-of-distribution detection.
 
 ---
 
