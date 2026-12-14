@@ -1,234 +1,64 @@
+from pathlib import Path
+
 import torch
 import torch.nn.functional as F
-from torchvision import transforms
 from PIL import Image
+from torchvision import datasets, transforms
 
 from models.resnet_model import AnimalResNet
 
-
-# ============================================================
-# DEVICE
-# ============================================================
-
-device = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
-
-print("=" * 60)
-print("AI ANIMAL CLASSIFIER - RESNET18")
-print("=" * 60)
-
-print("Device:", device)
-
-if torch.cuda.is_available():
-    print(
-        "GPU:",
-        torch.cuda.get_device_name(0)
-    )
-
-
-# ============================================================
-# CLASSES
-# ============================================================
-
-classes = [
-    "butterfly",
-    "cat",
-    "chicken",
-    "cow",
-    "dog",
-    "elephant",
-    "horse",
-    "sheep",
-    "spider",
-    "squirrel"
-]
-
-
-# ============================================================
-# IMAGE TRANSFORM
-# ============================================================
+BASE_DIR = Path(__file__).resolve().parent
+TRAIN_DIR = BASE_DIR / "dataset" / "train"
+MODEL_PATH = BASE_DIR / "saved_models" / "best_resnet_model.pth"
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 transform = transforms.Compose([
-
     transforms.Resize((224, 224)),
-
     transforms.ToTensor(),
-
     transforms.Normalize(
-        mean=[
-            0.485,
-            0.456,
-            0.406
-        ],
-        std=[
-            0.229,
-            0.224,
-            0.225
-        ]
-    )
+        mean=[0.485, 0.456, 0.406],
+        std=[0.229, 0.224, 0.225],
+    ),
 ])
 
 
-# ============================================================
-# LOAD MODEL
-# ============================================================
+def main():
+    if not TRAIN_DIR.is_dir():
+        raise FileNotFoundError(
+            f"Training dataset not found: {TRAIN_DIR}. Create the dataset splits first."
+        )
+    if not MODEL_PATH.is_file():
+        raise FileNotFoundError(
+            f"Checkpoint not found: {MODEL_PATH}. Run train_resnet.py first."
+        )
 
-model = AnimalResNet(
-    num_classes=len(classes)
-)
+    classes = datasets.ImageFolder(TRAIN_DIR).classes
+    if len(classes) < 3:
+        raise ValueError("At least three training classes are required for top-3 predictions.")
 
-model.load_state_dict(
-    torch.load(
-        "saved_models/best_resnet_model.pth",
-        map_location=device
-    )
-)
+    model = AnimalResNet(num_classes=len(classes))
+    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+    model.to(device)
+    model.eval()
 
-model = model.to(device)
+    image_path = Path(input("Enter image path: ").strip().strip('"')).expanduser()
+    if not image_path.is_file():
+        raise FileNotFoundError(f"Image file not found: {image_path}")
 
-model.eval()
+    with Image.open(image_path) as image:
+        image_tensor = transform(image.convert("RGB")).unsqueeze(0).to(device)
 
-print("Model loaded successfully!")
+    with torch.no_grad():
+        probabilities = F.softmax(model(image_tensor), dim=1)
+        top_probabilities, top_indices = torch.topk(probabilities, k=3, dim=1)
 
-
-# ============================================================
-# IMAGE INPUT
-# ============================================================
-
-image_path = input(
-    "\nEnter image path: "
-).strip().strip('"')
-
-
-# ============================================================
-# OPEN IMAGE
-# ============================================================
-
-try:
-
-    image = Image.open(
-        image_path
-    ).convert("RGB")
-
-except FileNotFoundError:
-
-    print()
-    print("❌ Image file not found.")
-
-    print(
-        "Check the path and try again."
-    )
-
-    exit()
-
-except Exception as e:
-
-    print()
-    print(
-        "❌ Could not open image:"
-    )
-
-    print(e)
-
-    exit()
+    print(f"Device: {device}")
+    print("Top 3 predictions:")
+    for rank, (index, probability) in enumerate(
+        zip(top_indices[0].tolist(), top_probabilities[0].tolist()), start=1
+    ):
+        print(f"{rank}. {classes[index]}: {probability * 100:.2f}%")
 
 
-# ============================================================
-# PREPROCESS
-# ============================================================
-
-image_tensor = transform(
-    image
-)
-
-image_tensor = image_tensor.unsqueeze(0)
-
-image_tensor = image_tensor.to(
-    device
-)
-
-
-# ============================================================
-# PREDICTION
-# ============================================================
-
-with torch.no_grad():
-
-    outputs = model(
-        image_tensor
-    )
-
-    probabilities = F.softmax(
-        outputs,
-        dim=1
-    )
-
-    confidence, predicted_class = torch.max(
-        probabilities,
-        dim=1
-    )
-
-
-# ============================================================
-# TOP 3
-# ============================================================
-
-top_probabilities, top_indices = torch.topk(
-    probabilities,
-    k=3,
-    dim=1
-)
-
-
-# ============================================================
-# RESULTS
-# ============================================================
-
-predicted_animal = classes[
-    predicted_class.item()
-]
-
-confidence_percent = (
-    confidence.item() * 100
-)
-
-
-print()
-print("=" * 60)
-print("PREDICTION")
-print("=" * 60)
-
-print(
-    f"Animal: {predicted_animal}"
-)
-
-print(
-    f"Confidence: {confidence_percent:.2f}%"
-)
-
-print("=" * 60)
-
-
-print()
-print("TOP 3 PREDICTIONS")
-print("=" * 60)
-
-for i in range(3):
-
-    animal = classes[
-        top_indices[0][i].item()
-    ]
-
-    probability = (
-        top_probabilities[0][i].item()
-        * 100
-    )
-
-    print(
-        f"{i + 1}. "
-        f"{animal:<12} "
-        f"{probability:.2f}%"
-    )
-
-print("=" * 60)
+if __name__ == "__main__":
+    main()
