@@ -91,7 +91,22 @@ val_dataset = datasets.ImageFolder(
     transform=val_transform
 )
 
+if not train_dataset.classes:
+    raise ValueError("No class folders found in the training dataset.")
+
+if len(train_dataset) == 0:
+    raise ValueError("The training dataset contains no readable images.")
+
+if len(val_dataset) == 0:
+    raise ValueError("The validation dataset contains no readable images.")
+
 classes = train_dataset.classes
+if val_dataset.classes != classes:
+    raise ValueError(
+        "Training and validation class mappings differ. "
+        f"Train: {classes}; validation: {val_dataset.classes}"
+    )
+
 num_classes = len(classes)
 
 print()
@@ -164,7 +179,7 @@ os.makedirs(
 # TRAINING
 # ============================================================
 
-best_val_accuracy = 0.0
+best_val_accuracy = -1.0
 
 
 for epoch in range(EPOCHS):
