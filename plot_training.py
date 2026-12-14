@@ -1,119 +1,60 @@
+import csv
+from pathlib import Path
+
 import matplotlib.pyplot as plt
-import os
+
+BASE_DIR = Path(__file__).resolve().parent
+HISTORY_PATH = BASE_DIR / "results" / "training_history.csv"
+RESULTS_DIR = BASE_DIR / "results"
 
 
-# ============================================================
-# TRAINING HISTORY
-# ============================================================
+def load_history():
+    if not HISTORY_PATH.is_file():
+        raise FileNotFoundError(
+            "Training history not found. Run train_resnet.py first."
+        )
 
-# Results from ResNet18 training
+    with HISTORY_PATH.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
 
-epochs = [1, 2, 3]
+    if not rows:
+        raise ValueError("Training history is empty.")
 
-train_accuracy = [84.22, 87.84, 88.36]
-val_accuracy = [94.62, 93.65, 94.29]
-
-train_loss = [0.5074, 0.3803, 0.3645]
-val_loss = [0.1842, 0.2021, 0.1939]
-
-
-# ============================================================
-# CREATE RESULTS DIRECTORY
-# ============================================================
-
-os.makedirs("results", exist_ok=True)
+    return rows
 
 
-# ============================================================
-# ACCURACY GRAPH
-# ============================================================
+def main():
+    history = load_history()
+    epochs = [int(row["epoch"]) for row in history]
 
-plt.figure(figsize=(9, 6))
+    metrics = [
+        ("train_accuracy", "validation_accuracy", "Accuracy (%)",
+         "ResNet18 Training and Validation Accuracy", "accuracy_curve.png"),
+        ("train_loss", "validation_loss", "Loss",
+         "ResNet18 Training and Validation Loss", "loss_curve.png"),
+    ]
 
-plt.plot(
-    epochs,
-    train_accuracy,
-    marker="o",
-    linewidth=2,
-    label="Training Accuracy"
-)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-plt.plot(
-    epochs,
-    val_accuracy,
-    marker="o",
-    linewidth=2,
-    label="Validation Accuracy"
-)
+    for train_key, val_key, ylabel, title, filename in metrics:
+        train_values = [float(row[train_key]) for row in history]
+        val_values = [float(row[val_key]) for row in history]
 
-plt.title("ResNet18 Training and Validation Accuracy")
-plt.xlabel("Epoch")
-plt.ylabel("Accuracy (%)")
-
-plt.xticks(epochs)
-plt.grid(True, alpha=0.3)
-plt.legend()
-
-plt.tight_layout()
-
-plt.savefig(
-    "results/accuracy_curve.png",
-    dpi=300
-)
-
-plt.show()
+        plt.figure(figsize=(9, 6))
+        plt.plot(epochs, train_values, marker="o", label="Training")
+        plt.plot(epochs, val_values, marker="o", label="Validation")
+        plt.title(title)
+        plt.xlabel("Epoch")
+        plt.ylabel(ylabel)
+        plt.xticks(epochs)
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+        plt.tight_layout()
+        output_path = RESULTS_DIR / filename
+        plt.savefig(output_path, dpi=300)
+        plt.close()
+        print(f"Saved: {output_path}")
 
 
-# ============================================================
-# LOSS GRAPH
-# ============================================================
-
-plt.figure(figsize=(9, 6))
-
-plt.plot(
-    epochs,
-    train_loss,
-    marker="o",
-    linewidth=2,
-    label="Training Loss"
-)
-
-plt.plot(
-    epochs,
-    val_loss,
-    marker="o",
-    linewidth=2,
-    label="Validation Loss"
-)
-
-plt.title("ResNet18 Training and Validation Loss")
-plt.xlabel("Epoch")
-plt.ylabel("Loss")
-
-plt.xticks(epochs)
-plt.grid(True, alpha=0.3)
-plt.legend()
-
-plt.tight_layout()
-
-plt.savefig(
-    "results/loss_curve.png",
-    dpi=300
-)
-
-plt.show()
-
-
-# ============================================================
-# COMPLETE
-# ============================================================
-
-print("=" * 60)
-print("TRAINING GRAPHS CREATED SUCCESSFULLY")
-print("=" * 60)
-
-print("Accuracy graph:")
-print("results/accuracy_curve.png")
-
-print("\nLoss graph:")
-print("results/loss_curve.png")
+if __name__ == "__main__":
+    main()
