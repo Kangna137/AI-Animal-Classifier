@@ -1,222 +1,94 @@
-import numpy as np
-import matplotlib.pyplot as plt
+import csv
 from pathlib import Path
 
-
-# ============================================================
-# ANIMAL CLASSES
-# ============================================================
-
-classes = [
-    "butterfly",
-    "cat",
-    "chicken",
-    "cow",
-    "dog",
-    "elephant",
-    "horse",
-    "sheep",
-    "spider",
-    "squirrel"
-]
-
-
-# ============================================================
-# RESNET18 CONFUSION MATRIX
-# ============================================================
-
-cm = np.array([
-    [211,  3, 12,  2,  7,  0,  4,  4, 68,  7],
-    [  1, 83, 13,  0, 75,  9,  4,  8, 37, 21],
-    [  6,  3,312,  5, 51,  6, 10, 12, 27, 34],
-    [  2,  0, 17, 97, 40, 14, 43, 58,  5,  5],
-    [ 12, 52, 48, 12,380, 17, 47, 61, 44, 57],
-    [  0,  7, 10, 14, 38, 79, 16, 32,  8, 14],
-    [  4,  3, 14, 28, 51, 18,235, 26, 12,  3],
-    [  2,  2, 14, 18, 46, 12, 10,145,  9, 15],
-    [ 18, 16, 24,  1, 19,  5,  7, 10,581, 43],
-    [  1, 19, 24,  3, 30,  3,  3, 14, 27,156]
-])
-
-
-# ============================================================
-# RESULTS DIRECTORY
-# ============================================================
+import matplotlib.pyplot as plt
+import numpy as np
 
 BASE_DIR = Path(__file__).resolve().parent
-
+MATRIX_PATH = BASE_DIR / "results" / "confusion_matrix.csv"
 RESULTS_DIR = BASE_DIR / "results"
 
-RESULTS_DIR.mkdir(
-    exist_ok=True
-)
 
-
-# ============================================================
-# CONFUSION MATRIX
-# ============================================================
-
-plt.figure(
-    figsize=(10, 8)
-)
-
-plt.imshow(
-    cm,
-    interpolation="nearest"
-)
-
-plt.title(
-    "ResNet18 Confusion Matrix"
-)
-
-plt.xlabel(
-    "Predicted Class"
-)
-
-plt.ylabel(
-    "True Class"
-)
-
-plt.xticks(
-    range(len(classes)),
-    classes,
-    rotation=45,
-    ha="right"
-)
-
-plt.yticks(
-    range(len(classes)),
-    classes
-)
-
-
-# Add values inside cells
-
-for i in range(cm.shape[0]):
-
-    for j in range(cm.shape[1]):
-
-        plt.text(
-            j,
-            i,
-            cm[i, j],
-            ha="center",
-            va="center"
+def load_confusion_matrix():
+    if not MATRIX_PATH.is_file():
+        raise FileNotFoundError(
+            "Test confusion matrix not found. Run evaluate_resnet.py first."
         )
 
+    with MATRIX_PATH.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.reader(file))
 
-plt.colorbar()
+    if len(rows) < 2 or len(rows[0]) < 2:
+        raise ValueError("Confusion matrix file is empty or malformed.")
 
-plt.tight_layout()
-
-matrix_path = (
-    RESULTS_DIR
-    / "resnet_confusion_matrix.png"
-)
-
-plt.savefig(
-    matrix_path,
-    dpi=150
-)
-
-plt.close()
-
-
-# ============================================================
-# ERROR ANALYSIS
-# ============================================================
-
-print("=" * 60)
-print("ERROR ANALYSIS")
-print("=" * 60)
-
-errors = []
-
-for i, animal in enumerate(classes):
-
-    total = cm[i].sum()
-
-    correct = cm[i, i]
-
-    incorrect = total - correct
-
-    accuracy = (
-        correct / total * 100
+    classes = rows[0][1:]
+    matrix = np.asarray(
+        [[int(value) for value in row[1:]] for row in rows[1:]],
+        dtype=int,
     )
 
-    errors.append(
-        (
-            animal,
-            incorrect,
-            accuracy
+    if matrix.shape != (len(classes), len(classes)):
+        raise ValueError("Confusion matrix dimensions do not match class labels.")
+
+    return classes, matrix
+
+
+def main():
+    classes, matrix = load_confusion_matrix()
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    accuracy = np.trace(matrix) / matrix.sum() * 100
+    print(f"Test accuracy from evaluated predictions: {accuracy:.2f}%")
+
+    plt.figure(figsize=(10, 8))
+    plt.imshow(matrix, interpolation="nearest")
+    plt.title("ResNet18 Test Confusion Matrix")
+    plt.xlabel("Predicted Class")
+    plt.ylabel("True Class")
+    plt.xticks(range(len(classes)), classes, rotation=45, ha="right")
+    plt.yticks(range(len(classes)), classes)
+
+    for row in range(matrix.shape[0]):
+        for column in range(matrix.shape[1]):
+            plt.text(column, row, matrix[row, column], ha="center", va="center")
+
+    plt.colorbar()
+    plt.tight_layout()
+    output_path = RESULTS_DIR / "resnet_confusion_matrix.png"
+    plt.savefig(output_path, dpi=150)
+    plt.close()
+
+    errors = []
+    for index, class_name in enumerate(classes):
+        total = int(matrix[index].sum())
+        correct = int(matrix[index, index])
+        class_accuracy = correct / total * 100 if total else 0.0
+        errors.append((class_name, total - correct, class_accuracy))
+
+    print("\nMost misclassified classes:")
+    for class_name, incorrect, class_accuracy in sorted(
+        errors, key=lambda item: item[1], reverse=True
+    ):
+        print(
+            f"{class_name:12} Errors: {incorrect:4} "
+            f"Class accuracy: {class_accuracy:.2f}%"
         )
-    )
+
+    confusions = [
+        (int(matrix[row, column]), classes[row], classes[column])
+        for row in range(len(classes))
+        for column in range(len(classes))
+        if row != column
+    ]
+
+    print("\nStrongest class confusions:")
+    for count, true_class, predicted_class in sorted(
+        confusions, reverse=True
+    )[:10]:
+        print(f"{true_class:12} -> {predicted_class:12}: {count} images")
+
+    print(f"Confusion matrix plot saved to: {output_path}")
 
 
-errors.sort(
-    key=lambda x: x[1],
-    reverse=True
-)
-
-
-print("\nMost misclassified classes:\n")
-
-for animal, incorrect, accuracy in errors:
-
-    print(
-        f"{animal:12} "
-        f"Errors: {incorrect:4} "
-        f"Class Accuracy: {accuracy:.2f}%"
-    )
-
-
-# ============================================================
-# STRONGEST CONFUSIONS
-# ============================================================
-
-print("\n" + "=" * 60)
-print("STRONGEST CLASS CONFUSIONS")
-print("=" * 60)
-
-confusions = []
-
-for i in range(len(classes)):
-
-    for j in range(len(classes)):
-
-        if i != j:
-
-            confusions.append(
-                (
-                    cm[i, j],
-                    classes[i],
-                    classes[j]
-                )
-            )
-
-
-confusions.sort(
-    reverse=True
-)
-
-
-for count, true_class, predicted_class in confusions[:10]:
-
-    print(
-        f"{true_class:12} -> "
-        f"{predicted_class:12}: "
-        f"{count} images"
-    )
-
-
-# ============================================================
-# COMPLETE
-# ============================================================
-
-print("\n" + "=" * 60)
-
-print(
-    f"Confusion matrix saved to:\n{matrix_path}"
-)
-
-print("=" * 60)
+if __name__ == "__main__":
+    main()
