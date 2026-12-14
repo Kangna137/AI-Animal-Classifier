@@ -4,12 +4,12 @@ from torchvision.models import resnet18, ResNet18_Weights
 
 class AnimalResNet(nn.Module):
 
-    def __init__(self, num_classes=10):
+    def __init__(self, num_classes=10, pretrained=True):
 
         super().__init__()
 
         self.model = resnet18(
-            weights=ResNet18_Weights.DEFAULT
+            weights=ResNet18_Weights.DEFAULT if pretrained else None
         )
 
         # Freeze pretrained layers
