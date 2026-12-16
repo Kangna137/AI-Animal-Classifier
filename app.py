@@ -163,7 +163,8 @@ model = AnimalResNet(
 model.load_state_dict(
     torch.load(
         MODEL_PATH,
-        map_location=device
+        map_location=device,
+        weights_only=True,
     )
 )
 
